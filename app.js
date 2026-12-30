@@ -25,8 +25,8 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; 
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const done = load('gta6done', {}), fav = load('gta6fav', {});
 let mine = load('gta6moi', []);
-const st = Object.assign({on:['super','tresor','argent','egg','quete','moi'], off:[], hide:false, fav:false}, load('gta6filtres', {}));
-if (!load('gta6v', 0)) { if (!st.on.includes('moi')) st.on.push('moi'); save('gta6v', 1); }
+// À chaque ouverture, aucune catégorie n'est cochée. Seul « Masquer ce qui est fait » est retenu.
+const st = {on:[], off:[], hide:!!load('gta6filtres', {}).hide, fav:false};
 
 const map = L.map('map', {crs:L.CRS.Simple, minZoom:-1, maxZoom:6, zoomControl:false, zoomSnap:.5, tapHold:/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), maxBounds:[[-1100,-80],[80,1100]]});
 map.attributionControl.setPrefix(false).addAttribution('<a href="https://github.com/fbritoferreira/gta6">Open GTA 6 Map</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modifié');
@@ -121,7 +121,7 @@ const nSub = s => P.filter(p => p.sub === s).length;
 function sheet() {
   $('sheet').hidden = !view; $('fab').hidden = !!view;
   for (const [b, v, t] of [['bList','list','Liste'],['bFil','fil','Filtres']]) { $(b).setAttribute('aria-pressed', view === v); $(b).textContent = view === v ? 'Carte' : t; }
-  if (view === 'list') $('sheet').innerHTML = `<div class="note">${shown.length} lieux${shown.length > 200 ? ', les 200 premiers sont affichés. Utilise la recherche pour préciser.' : ''}</div>` +
+  if (view === 'list') $('sheet').innerHTML = !shown.length && !st.on.length && !st.fav && !$('q').value.trim() ? '<p class="note">Choisis une catégorie en haut, ou cherche un lieu.</p>' : `<div class="note">${shown.length} lieux${shown.length > 200 ? ', les 200 premiers sont affichés. Utilise la recherche pour préciser.' : ''}</div>` +
     shown.slice(0,200).map(p => `<div class="it${done[p.id] ? ' ok' : ''}"><button class="go" data-go="${esc(p.id)}"><b>${CATS[p.cat].i} ${esc(p.name)}${fav[p.id] ? ' ⭐' : ''}</b><span>${esc(p.desc || p.near || p.sub)}</span></button><button class="tick" data-id="${esc(p.id)}" aria-label="Fait : ${esc(p.name)}" aria-pressed="${!!done[p.id]}">✓</button></div>`).join('');
   if (view === 'def') { const G = goals(); $('sheet').innerHTML = `<button class="btn" id="bBack" style="width:100%">Retour à la carte</button><h2>Défis réussis : ${G.filter(g => g[3] >= g[4]).length} sur ${G.length}</h2>` +
     G.map(([i,n,d,a,t,m]) => `<div class="goal${a >= t ? ' win' : ''}"><div class="gi">${i}</div><div><b>${n}</b><div class="note">${d}</div><div class="gb"><i><b style="width:${Math.min(100, a/t*100)}%"></b></i><span>${a >= t ? 'Réussi !' : a + ' / ' + t}</span></div>${m ? `<div class="note">${m}</div>` : ''}</div></div>`).join(''); }
@@ -133,7 +133,8 @@ function sheet() {
     '<p class="note">Lieux relevés par la communauté : quelques positions peuvent être approximatives. Projet de fan, non affilié à Rockstar Games.</p>';
 }
 function draw() {
-  compute(); save('gta6filtres', st);
+  compute(); save('gta6filtres', {hide:st.hide});
+  $('hint').hidden = !!(st.on.length || st.fav || $('q').value.trim());
   index = new Supercluster({radius:46, extent:1024, minZoom:0, maxZoom:5}).load(shown.map(feat));
   layer.clearLayers(); onMap.clear(); paint(); chips(); sheet();
 }
@@ -181,7 +182,7 @@ document.addEventListener('click', e => {
   else if (b.id === 'bFil') go('fil');
   else if (b.id === 'bDef') go('def');
   else if (b.id === 'bBack') { view = ''; sheet(); }
-  else if (b.id === 'bRnd') { const a = shown.filter(p => !done[p.id]); if (a.length) show(a[Math.floor(Math.random() * a.length)]); else toast('Rien à proposer avec ces filtres'); }
+  else if (b.id === 'bRnd') { const a = (shown.length ? shown : P).filter(p => !done[p.id]); if (a.length) show(a[Math.floor(Math.random() * a.length)]); else toast('Rien à proposer avec ces filtres'); }
   else if (b.id === 'bAdd') { const n = $('aN').value.trim(); if (!n) { $('aM').textContent = 'Donne un nom à ton point.'; $('aN').focus(); return; }
     const m = {id:'moi-' + Date.now().toString(36), x:at.x, y:at.y, name:n, desc:$('aD').value.trim()};
     const ok = setMine([...mine, m]); if (!st.on.includes('moi')) st.on.push('moi'); st.off = st.off.filter(s => s !== 'Mes points'); st.fav = false; $('q').value = ''; draw(); show(byId.get(m.id)); if (!ok) toast('Ce navigateur ne garde pas les données : le point sera perdu'); }

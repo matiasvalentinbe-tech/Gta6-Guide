@@ -72,6 +72,8 @@ label.opt span{white-space:nowrap;margin-left:auto;color:var(--dim);font-size:14
 .leaflet-container a.btn{color:var(--txt)}
 #fab{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 28px);z-index:900;display:flex;gap:8px}
 #fab[hidden]{display:none}
+#hint{position:absolute;left:12px;right:12px;top:12px;z-index:800;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line);text-align:center;pointer-events:none}
+#hint[hidden]{display:none}
 #toast{position:absolute;left:12px;right:12px;top:12px;z-index:1100;padding:12px 16px;border-radius:12px;background:var(--hot);color:#24000f;font-weight:600;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 .pin.fav{border-color:#ffd84d;border-width:3px}
@@ -98,7 +100,7 @@ label.opt span{white-space:nowrap;margin-left:auto;color:var(--dim);font-size:14
   <div id="chips"></div>
   <div id="prog"><i><b id="bar"></b></i><span id="tot"></span></div>
 </header>
-<main><div id="map"></div><div id="fab"><button class="btn" id="bDef">🏆 Défis</button><button class="btn" id="bRnd">🔀 Au hasard</button></div><div id="toast" role="status"></div><section id="sheet" hidden></section></main>
+<main><div id="map"></div><div id="fab"><button class="btn" id="bDef">🏆 Défis</button><button class="btn" id="bRnd">🔀 Au hasard</button></div><div id="hint" hidden>Choisis une catégorie en haut pour afficher ses lieux</div><div id="toast" role="status"></div><section id="sheet" hidden></section></main>
 <script src="lib/leaflet.js"></script>
 <script src="lib/supercluster.min.js"></script>
 <script src="lib/qrcode.js"></script>
