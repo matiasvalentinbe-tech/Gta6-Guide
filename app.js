@@ -2,7 +2,7 @@
 const CATS = {
   super:{n:'Supercars',i:'🏎️',c:'#ff5c5c'}, tresor:{n:'Trésors',i:'💎',c:'#ffc93d'}, argent:{n:'Argent',i:'💵',c:'#4fce7f'},
   egg:{n:'Easter eggs',i:'🥚',c:'#b98cff'}, quete:{n:'Quêtes secondaires',i:'❗',c:'#4fb4ff'},
-  voiture:{n:'Autres véhicules',i:'🚗',c:'#ff9a52'}, event:{n:'Événements',i:'🎲',c:'#5fd9d0'}, moi:{n:'Mes points',i:'📌',c:'#ffffff'}
+  voiture:{n:'Autres véhicules',i:'🚗',c:'#ff9a52'}, arme:{n:'Armes',i:'🔫',c:'#ff8fa3'}, objet:{n:'Objets à collectionner',i:'🃏',c:'#d7e36b'}, activite:{n:'Activités',i:'🏀',c:'#ffb37a'}, event:{n:'Événements',i:'🎲',c:'#5fd9d0'}, lieu:{n:'Lieux utiles',i:'🏪',c:'#a9b8d6'}, moi:{n:'Mes points',i:'📌',c:'#ffffff'}
 };
 // Conseil affiché sur chaque fiche, par type de lieu.
 const TIPS = {
@@ -36,7 +36,7 @@ map.fitBounds([[-775,176],[-217,631]]);
 let P;
 try { const r = await fetch('data.json'); if (!r.ok) throw 0; const j = await r.json(); P = j.p.map(([id,cat,s,x,y,name]) => ({id,cat,sub:j.subs[s],x,y,name,desc:'',area:'',near:'',page:0})); }
 catch { $('sheet').hidden = false; $('sheet').textContent = 'Les données n’ont pas pu être chargées. Vérifie ta connexion puis recharge la page.'; return; }
-const N0 = P.length;
+const N0 = P.length, NT = P.filter(p => p.cat !== 'lieu').length;   // les lieux utiles ne comptent pas dans la progression
 const own = m => ({id:m.id, cat:'moi', sub:'Mes points', x:m.x, y:m.y, name:m.name, desc:m.desc, area:'', near:'', page:0});
 const byId = new Map(), nCat = {};
 function setMine(list) {
@@ -87,15 +87,17 @@ function compute() {
   const w = norm($('q').value).split(/\s+/).filter(Boolean);
   // Une recherche regarde dans toutes les catégories.
   shown = P.filter(p => (w.length ? w.every(t => txt(p).includes(t)) : st.fav ? fav[p.id] : st.on.includes(p.cat) && !st.off.includes(p.sub)) && !(st.hide && done[p.id]));
+  // Les noms qui correspondent passent avant les simples mentions dans une description.
+  if (w.length) { const hit = new Map(shown.map(p => { const s = norm(p.name + ' ' + p.sub); return [p, w.every(t => s.includes(t)) ? 0 : 1]; })); shown.sort((x,y) => hit.get(x) - hit.get(y)); }
 }
 function chips() {
   const left = $('chips').scrollLeft, nd = {}; let n = 0;
-  for (const id in done) { const p = byId.get(id); if (p) { nd[p.cat] = (nd[p.cat] || 0) + 1; if (p.cat !== 'moi') n++; } }
+  for (const id in done) { const p = byId.get(id); if (p) { nd[p.cat] = (nd[p.cat] || 0) + 1; if (p.cat !== 'moi' && p.cat !== 'lieu') n++; } }
   $('chips').innerHTML = `<button class="chip" id="bFav" style="--c:#ffd84d" aria-pressed="${st.fav}">⭐ Favoris<small>${Object.keys(fav).length}</small></button>` + Object.entries(CATS).map(([k,c]) =>
-    `<button class="chip" data-k="${k}" style="--c:${c.c}" aria-pressed="${!st.fav && st.on.includes(k)}">${c.i} ${c.n}<small>${nd[k] || 0} / ${nCat[k]}</small></button>`).join('');
+    `<button class="chip" data-k="${k}" style="--c:${c.c}" aria-pressed="${!st.fav && st.on.includes(k)}">${c.i} ${c.n}<small>${k === 'lieu' ? nCat[k] : (nd[k] || 0) + ' / ' + nCat[k]}</small></button>`).join('');
   $('chips').scrollLeft = left;
-  const pc = n / N0 * 100;
-  $('bar').style.width = pc + '%'; $('tot').textContent = `${n} sur ${N0} lieux faits (${pc.toLocaleString('fr', {maximumFractionDigits:1})} %)`;
+  const pc = n / NT * 100;
+  $('bar').style.width = pc + '%'; $('tot').textContent = `${n} sur ${NT} faits (${pc.toLocaleString('fr', {maximumFractionDigits:1})} %)`;
 }
 
 // ---- Défis
@@ -182,7 +184,7 @@ document.addEventListener('click', e => {
   else if (b.id === 'bFil') go('fil');
   else if (b.id === 'bDef') go('def');
   else if (b.id === 'bBack') { view = ''; sheet(); }
-  else if (b.id === 'bRnd') { const a = (shown.length ? shown : P).filter(p => !done[p.id]); if (a.length) show(a[Math.floor(Math.random() * a.length)]); else toast('Rien à proposer avec ces filtres'); }
+  else if (b.id === 'bRnd') { const a = (shown.length ? shown : P.filter(p => p.cat !== 'lieu')).filter(p => !done[p.id]); if (a.length) show(a[Math.floor(Math.random() * a.length)]); else toast('Rien à proposer avec ces filtres'); }
   else if (b.id === 'bAdd') { const n = $('aN').value.trim(); if (!n) { $('aM').textContent = 'Donne un nom à ton point.'; $('aN').focus(); return; }
     const m = {id:'moi-' + Date.now().toString(36), x:at.x, y:at.y, name:n, desc:$('aD').value.trim()};
     const ok = setMine([...mine, m]); if (!st.on.includes('moi')) st.on.push('moi'); st.off = st.off.filter(s => s !== 'Mes points'); st.fav = false; $('q').value = ''; draw(); show(byId.get(m.id)); if (!ok) toast('Ce navigateur ne garde pas les données : le point sera perdu'); }
