@@ -18,7 +18,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="lib/MarkerCluster.css">
 <style>
 :root{--bg:#14101f;--card:#211a31;--line:#3a3050;--txt:#f5f1fa;--dim:#b7accb;--hot:#ff5c9e}
 *{box-sizing:border-box}
@@ -37,7 +36,7 @@ header{padding:calc(env(safe-area-inset-top) + 8px) 0 8px;border-bottom:1px soli
 .chip small{display:block;font-size:12px}
 .chip[aria-pressed=true]{background:var(--card);color:var(--txt);border-color:var(--c)}
 main{flex:1;position:relative;min-height:0}
-#map{position:absolute;inset:0;background:#7fd3d8}
+#map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;position:absolute;inset:0;background:#7fd3d8}
 #sheet{position:absolute;inset:0;z-index:1000;background:var(--bg);overflow-y:auto;padding:12px 12px calc(env(safe-area-inset-bottom) + 24px)}
 #sheet[hidden]{display:none}
 .it{content-visibility:auto;contain-intrinsic-size:auto 57px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
@@ -71,7 +70,21 @@ label.opt span{white-space:nowrap;margin-left:auto;color:var(--dim);font-size:14
 .two{display:flex;gap:8px;margin-top:8px}
 .two .btn{flex:1;display:grid;place-items:center;padding:0 6px;font-size:14px;text-decoration:none}
 .leaflet-container a.btn{color:var(--txt)}
-#code{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font:16px/1.4 inherit}
+#fab{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom) + 28px);z-index:900;display:flex;gap:8px}
+#fab[hidden]{display:none}
+#toast{position:absolute;left:12px;right:12px;top:12px;z-index:1100;padding:12px 16px;border-radius:12px;background:var(--hot);color:#24000f;font-weight:600;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.pin.fav{border-color:#ffd84d;border-width:3px}
+.two .star{flex:none;width:52px;font-size:22px;color:#ffd84d}
+.goal{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.goal>div:last-child{flex:1;min-width:0}
+.gi{font-size:28px;filter:grayscale(1);opacity:.6}
+.win .gi{filter:none;opacity:1}
+.gb{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:6px}
+.gb i{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.gb b{display:block;height:100%;background:var(--hot)}
+.win .gb b{background:#2f9e5b}
+.fld{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);padding:10px;font:16px/1.4 inherit}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 </style>
 </head>
@@ -85,130 +98,10 @@ label.opt span{white-space:nowrap;margin-left:auto;color:var(--dim);font-size:14
   <div id="chips"></div>
   <div id="prog"><i><b id="bar"></b></i><span id="tot"></span></div>
 </header>
-<main><div id="map"></div><section id="sheet" hidden></section></main>
+<main><div id="map"></div><div id="fab"><button class="btn" id="bDef">🏆 Défis</button><button class="btn" id="bRnd">🔀 Au hasard</button></div><div id="toast" role="status"></div><section id="sheet" hidden></section></main>
 <script src="lib/leaflet.js"></script>
-<script src="lib/leaflet.markercluster.js"></script>
+<script src="lib/supercluster.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script>
-(async () => {
-const CATS = {
-  super:{n:'Supercars',i:'🏎️',c:'#ff5c5c'}, tresor:{n:'Trésors',i:'💎',c:'#ffc93d'}, argent:{n:'Argent',i:'💵',c:'#4fce7f'},
-  egg:{n:'Easter eggs',i:'🥚',c:'#b98cff'}, quete:{n:'Quêtes secondaires',i:'❗',c:'#4fb4ff'},
-  voiture:{n:'Autres véhicules',i:'🚗',c:'#ff9a52'}, event:{n:'Événements',i:'🎲',c:'#5fd9d0'}
-};
-// Conseil affiché sur chaque fiche, par type de lieu.
-const TIPS = {
-  'Demandes de Randy, Moses et Wyman':'Voiture demandée par un personnage : livre-la-lui pour avancer dans sa liste.',
-  'Trésors d\'épaves':'Trésor sous-marin de Kenton : plonge et cherche-le avec le détecteur de métaux.',
-  'Boîtes à butin jaunes':'Contenu aléatoire : une carte à collectionner, de l’argent ou des bijoux.',
-  'Banques':'Pour les billets marqués, il faut d’abord le brouilleur de sachets de teinture.',
-  'Prêts sur salaire':'Pour les billets marqués, il faut d’abord le brouilleur de sachets de teinture.',
-  'Distributeurs à arracher':'Distributeur à arracher avec un véhicule de remorquage pour prendre l’argent.',
-  'Opérations de gangs':'Lieu gardé : prépare tes armes avant d’entrer.',
-  'Cibles de Bret (chasse)':'Fait partie des 15 cibles de chasse de Bret.'
-};
-// Notes du jeu sur 10 : vitesse, accélération, tenue de route.
-const STATS = {Vitello:[8.2,8.4,8.2],Thrax:[8.7,8.6,7.5],Emerus:[8.3,8.3,8.4],Furia:[7.8,8.2,7.3],RSX:[7.5,8.1,7],Zorrusso:[7.5,7.8,7.1],Tempesta:[7.6,7.8,6.9],Infernus:[7.1,7.3,6.5],Cheetah:[6.6,5.9,6.5]};
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const done = load('gta6done', {});
-const st = Object.assign({on:['super','tresor','argent','egg','quete'], off:[], hide:false}, load('gta6filtres', {}));
-
-const map = L.map('map', {crs:L.CRS.Simple, minZoom:-1, maxZoom:6, zoomControl:false, zoomSnap:.5, maxBounds:[[-1100,-80],[80,1100]]});
-map.attributionControl.setPrefix(false).addAttribution('<a href="https://github.com/fbritoferreira/gta6">Open GTA 6 Map</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modifié');
-L.tileLayer('tiles/{z}/{z},{y},{x}.webp', {tileSize:256, minNativeZoom:0, maxNativeZoom:4, minZoom:-1, maxZoom:6, noWrap:true, keepBuffer:3, updateWhenZooming:false, updateWhenIdle:false, bounds:[[-1024,0],[0,1024]]}).addTo(map);
-map.fitBounds([[-775,176],[-217,631]]);
-const clu = L.markerClusterGroup({showCoverageOnHover:false, maxClusterRadius:46, disableClusteringAtZoom:5, spiderfyOnMaxZoom:false,
-  iconCreateFunction:c => { const n = c.getChildCount(), s = n < 10 ? 32 : n < 100 ? 38 : 46; return L.divIcon({html:n, className:'clu', iconSize:[s,s]}); }}).addTo(map);
-
-let P;
-try { const r = await fetch('data.json'); if (!r.ok) throw 0; P = await r.json(); }
-catch { $('sheet').hidden = false; $('sheet').textContent = 'Les données n’ont pas pu être chargées. Vérifie ta connexion puis recharge la page.'; return; }
-P = P.map(([id,cat,sub,x,y,name,desc,area,near,page]) => ({id,cat,sub,x,y,name,desc,area,near,page}));
-const txt = p => p.s || (p.s = norm([p.name,p.desc,p.area,p.sub].join(' ')));
-const nCat = {}; for (const p of P) nCat[p.cat] = (nCat[p.cat] || 0) + 1;
-const byId = new Map(P.map(p => [p.id, p]));
-const icon = p => L.divIcon({className:'', iconSize:[32,32], html:`<div class="pin${done[p.id] ? ' ok' : ''}" style="--c:${CATS[p.cat].c};width:32px;height:32px">${CATS[p.cat].i}</div>`});
-const bars = p => { const k = p.cat === 'super' && Object.keys(STATS).find(k => p.name.includes(k)); return k ? '<div class="bars">' + ['Vitesse','Accélération','Tenue de route'].map((n,i) => `<span>${n}</span><i><b style="width:${STATS[k][i]*10}%"></b></i><span>${String(STATS[k][i]).replace('.',',')}</span>`).join('') + '</div>' : ''; };
-const popup = p => `<b class="nm">${esc(p.name)}</b><div class="t">${esc(p.sub)}${p.area ? ', ' + esc(p.area) : ''}</div>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${p.near ? `<p class="near">📍 ${esc(p.near)}</p>` : ''}${bars(p)}${TIPS[p.sub] && !p.desc.includes('aléatoire') ? `<p class="tip">${TIPS[p.sub]}</p>` : ''}<button class="done${done[p.id] ? ' ok' : ''}" data-id="${esc(p.id)}">${done[p.id] ? 'Fait. Annuler ?' : 'Marquer comme fait'}</button><div class="two"><button class="btn" data-next="${esc(p.id)}">Suivant proche</button>${p.page ? `<a class="btn" target="_blank" rel="noopener" href="https://gta6.fbritoferreira.com/fr/l/${encodeURIComponent(p.id)}/">Voir la fiche</a>` : ''}</div>`;
-const mk = p => p.m || (p.m = L.marker([-p.y, p.x], {icon:icon(p), title:p.name}).bindPopup(() => popup(p), {minWidth:250, maxWidth:280, maxHeight:410, autoPanPadding:[12,12]}));
-
-let view = '', shown = [];
-function compute() {
-  const w = norm($('q').value).split(/\s+/).filter(Boolean);
-  // Une recherche regarde dans toutes les catégories.
-  shown = P.filter(p => (w.length ? w.every(t => txt(p).includes(t)) : st.on.includes(p.cat) && !st.off.includes(p.sub)) && !(st.hide && done[p.id]));
-}
-function chips() {
-  const left = $('chips').scrollLeft, nd = {}; let n = 0;
-  for (const id in done) { const p = byId.get(id); if (p) { n++; nd[p.cat] = (nd[p.cat] || 0) + 1; } }
-  $('chips').innerHTML = Object.entries(CATS).map(([k,c]) => { 
-    return `<button class="chip" data-k="${k}" style="--c:${c.c}" aria-pressed="${st.on.includes(k)}">${c.i} ${c.n}<small>${nd[k] || 0} / ${nCat[k]}</small></button>`; }).join('');
-  $('chips').scrollLeft = left;
-  const pc = n / P.length * 100;
-  $('bar').style.width = pc + '%'; $('tot').textContent = `${n} sur ${P.length} lieux faits (${pc.toLocaleString('fr', {maximumFractionDigits:1})} %)`;
-}
-function sheet() {
-  $('sheet').hidden = !view;
-  $('bList').setAttribute('aria-pressed', view === 'list'); $('bFil').setAttribute('aria-pressed', view === 'fil');
-  $('bList').textContent = view === 'list' ? 'Carte' : 'Liste'; $('bFil').textContent = view === 'fil' ? 'Carte' : 'Filtres';
-  if (view === 'list') $('sheet').innerHTML = `<div class="note">${shown.length} lieux${shown.length > 200 ? ', les 200 premiers sont affichés. Utilise la recherche pour préciser.' : ''}</div>` +
-    shown.slice(0,200).map(p => `<div class="it${done[p.id] ? ' ok' : ''}"><button class="go" data-go="${esc(p.id)}"><b>${CATS[p.cat].i} ${esc(p.name)}</b><span>${esc(p.desc || p.near || p.sub)}</span></button><button class="tick" data-id="${esc(p.id)}" aria-label="Fait : ${esc(p.name)}" aria-pressed="${!!done[p.id]}">✓</button></div>`).join('');
-  if (view === 'fil') $('sheet').innerHTML = `<button class="btn" id="bShare" style="width:100%">Partager le guide</button><div id="share" class="note" role="status"></div><label class="opt"><input type="checkbox" id="hide" ${st.hide ? 'checked' : ''}>Masquer ce qui est fait</label>` +
-    Object.entries(CATS).map(([k,c]) => `<h2>${c.i} ${c.n}</h2>` + [...new Set(P.filter(p => p.cat === k).map(p => p.sub))].map(s => { const a = P.filter(p => p.sub === s);
-      return `<label class="opt"><input type="checkbox" data-sub="${esc(s)}" data-c="${k}" ${st.on.includes(k) && !st.off.includes(s) ? 'checked' : ''}>${esc(s)}<span>${a.filter(p => done[p.id]).length} / ${a.length}</span></label>`; }).join('')).join('') +
-    '<h2>Sauvegarder ma progression</h2><p class="note">Copie ce texte pour la garder ou la passer sur un autre téléphone. Pour la récupérer, colle-le ici puis touche Restaurer.</p><textarea id="code" rows="3" aria-label="Texte de sauvegarde"></textarea><div class="two"><button class="btn" id="bCopy">Copier</button><button class="btn" id="bRest">Restaurer</button></div><p class="note" id="msg" role="status"></p>' +
-    '<p class="note">Lieux relevés par la communauté : quelques positions peuvent être approximatives. Projet de fan, non affilié à Rockstar Games.</p>';
-}
-function draw() { compute(); save('gta6filtres', st); clu.clearLayers(); clu.addLayers(shown.map(mk)); chips(); sheet(); }
-function show(p) {
-  view = ''; sheet(); map.closePopup(); map.setView([-p.y,p.x], 5, {animate:false});
-  if (!clu.hasLayer(mk(p))) clu.addLayer(mk(p));
-  mk(p).openPopup();
-}
-function toggle(id) {
-  if (done[id]) delete done[id]; else done[id] = 1;
-  save('gta6done', done);
-  const p = byId.get(id); mk(p).setIcon(icon(p)); map.closePopup();
-  if (st.hide) return draw();
-  chips();
-  const b = document.querySelector(`.tick[data-id="${CSS.escape(id)}"]`);
-  if (b) { b.parentNode.classList.toggle('ok', !!done[id]); b.setAttribute('aria-pressed', !!done[id]); }
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.id) toggle(b.dataset.id);
-  else if (b.dataset.go) { show(byId.get(b.dataset.go)); }
-  else if (b.dataset.next) { const a = byId.get(b.dataset.next);
-    const n = P.filter(p => p.sub === a.sub && p !== a && !done[p.id]).sort((p,q) => Math.hypot(p.x-a.x,p.y-a.y) - Math.hypot(q.x-a.x,q.y-a.y))[0];
-    if (n) show(n); else b.textContent = 'Tout est fait !'; }
-  else if (b.id === 'bShare') { const url = location.origin + location.pathname, q = qrcode(0, 'M'); q.addData(url); q.make();
-    $('share').innerHTML = '<p>Fais scanner ce code avec l’appareil photo de l’autre téléphone :</p><img src="' + q.createDataURL(8, 32) + '" alt="QR code du guide" width="220" height="220" style="display:block;margin:0 auto;border-radius:12px"><p style="overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">' + url + '</p>';
-    if (navigator.share) navigator.share({title:'Guide GTA 6', url}).catch(() => {}); }
-  else if (b.id === 'bCopy') { const t = $('code'); t.value = Object.keys(done).join(' '); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => $('msg').textContent = 'Copié. Garde ce texte dans tes notes.', () => $('msg').textContent = 'Copie le texte ci-dessus à la main.'); }
-  else if (b.id === 'bRest') { const ids = $('code').value.split(/\s+/).filter(i => byId.has(i)); ids.forEach(i => { done[i] = 1; const p = byId.get(i); if (p.m) p.m.setIcon(icon(p)); }); save('gta6done', done); const m = ids.length ? ids.length + ' lieux cochés.' : 'Aucun lieu reconnu dans ce texte.'; draw(); $('msg').textContent = m; }
-  else if (b.dataset.k) { const k = b.dataset.k, i = st.on.indexOf(k);
-    if (i >= 0) st.on.splice(i,1); else { st.on.push(k); st.off = st.off.filter(s => !P.some(p => p.cat === k && p.sub === s)); } draw(); }
-  else if (b.id === 'bList') { view = view === 'list' ? '' : 'list'; sheet(); $('sheet').scrollTop = 0; }
-  else if (b.id === 'bFil') { view = view === 'fil' ? '' : 'fil'; sheet(); $('sheet').scrollTop = 0; }
-});
-$('sheet').addEventListener('change', e => {
-  const t = e.target, y = $('sheet').scrollTop; if (t.id === 'code') return;
-  if (t.id === 'hide') st.hide = t.checked;
-  else { const s = t.dataset.sub, k = t.dataset.c, all = [...new Set(P.filter(p => p.cat === k).map(p => p.sub))];
-    if (t.checked && !st.on.includes(k)) { st.on.push(k); st.off.push(...all); }
-    st.off = st.off.filter(o => o !== s); if (!t.checked) st.off.push(s);
-    if (all.every(o => st.off.includes(o))) { st.on = st.on.filter(o => o !== k); st.off = st.off.filter(o => !all.includes(o)); } }
-  draw(); $('sheet').scrollTop = y;
-});
-let to; $('q').addEventListener('input', () => { clearTimeout(to); to = setTimeout(draw, 200); });
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.target.blur(); view = 'list'; clearTimeout(to); draw(); } });
-draw();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-})();
-</script>
+<script src="app.js"></script>
 </body>
 </html>
