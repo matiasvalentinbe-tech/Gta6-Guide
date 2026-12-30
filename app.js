@@ -27,6 +27,7 @@ const done = load('gta6done', {}), fav = load('gta6fav', {});
 let mine = load('gta6moi', []);
 // À chaque ouverture, aucune catégorie n'est cochée. Seul « Masquer ce qui est fait » est retenu.
 const st = {on:[], off:[], hide:!!load('gta6filtres', {}).hide, fav:false};
+let open = '';   // catégorie dont les sous-catégories sont affichées
 
 const map = L.map('map', {crs:L.CRS.Simple, minZoom:-1, maxZoom:6, zoomControl:false, zoomSnap:.5, tapHold:/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), maxBounds:[[-1100,-80],[80,1100]]});
 map.attributionControl.setPrefix(false).addAttribution('<a href="https://github.com/fbritoferreira/gta6">Open GTA 6 Map</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modifié');
@@ -47,7 +48,8 @@ function setMine(list) {
   return ok;
 }
 setMine(mine);
-const txt = p => p.s || (p.s = norm([p.name,p.desc,p.area,p.sub].join(' ')));
+const subs = k => { const n = new Map(); for (const p of P) if (p.cat === k) n.set(p.sub, (n.get(p.sub) || 0) + 1); return [...n].sort((a,b) => b[1] - a[1]); };
+const txt = p => p.s || (p.s = norm([p.name,p.desc,p.area,p.sub,p.cat === 'super' ? 'supercar' : ''].join(' ')));
 
 // ---- Points : regroupés par Supercluster, seuls ceux visibles à l'écran sont dessinés.
 const LNG = x => x / 2048 * 360 - 180, LAT = y => Math.atan(Math.sinh(Math.PI * (1 - y / 1024))) * 180 / Math.PI;
@@ -71,12 +73,13 @@ function paint() {
   for (const [k, m] of onMap) if (!keep.has(k)) { layer.removeLayer(m); onMap.delete(k); }
 }
 map.on('moveend', paint);
+new ResizeObserver(() => map.invalidateSize({animate:false})).observe($('map'));
 const refresh = p => { const m = onMap.get(p.id); if (m) m.setIcon(icon(p)); };
 
 // ---- Fiches
 const model = p => p.cat === 'super' && Object.keys(STATS).find(k => p.name.includes(k));
 const bars = p => { const k = model(p); return k ? '<div class="bars">' + ['Vitesse','Accélération','Tenue de route'].map((n,i) => `<span>${n}</span><i><b style="width:${STATS[k][i]*10}%"></b></i><span>${String(STATS[k][i]).replace('.',',')}</span>`).join('') + '</div>' : ''; };
-const popup = p => `<b class="nm">${esc(p.name)}</b><div class="t">${esc(p.sub)}${p.area ? ', ' + esc(p.area) : ''}</div>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${p.near ? `<p class="near">📍 ${esc(p.near)}</p>` : ''}${bars(p)}${TIPS[p.sub] && !p.desc.includes('aléatoire') ? `<p class="tip">${TIPS[p.sub]}</p>` : ''}
+const popup = p => `<b class="nm">${esc(p.name)}</b><div class="t">${p.cat === 'super' ? 'Supercar' : esc(p.sub)}${p.area ? ', ' + esc(p.area) : ''}</div>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${p.near ? `<p class="near">📍 ${esc(p.near)}</p>` : ''}${bars(p)}${TIPS[p.sub] && !p.desc.includes('aléatoire') ? `<p class="tip">${TIPS[p.sub]}</p>` : ''}
   <div class="two"><button class="done${done[p.id] ? ' ok' : ''}" data-id="${esc(p.id)}">${done[p.id] ? 'Fait. Annuler ?' : 'Marquer comme fait'}</button><button class="btn star" data-fav="${esc(p.id)}" aria-pressed="${!!fav[p.id]}" aria-label="Favori">${fav[p.id] ? '★' : '☆'}</button></div>
   <div class="two">${p.cat === 'moi' ? `<button class="btn" data-del="${esc(p.id)}">Supprimer ce point</button>` : `<button class="btn" data-next="${esc(p.id)}">Suivant proche</button>`}${p.page ? `<a class="btn" target="_blank" rel="noopener" href="https://gta6.fbritoferreira.com/fr/l/${encodeURIComponent(p.id)}/">Voir la fiche</a>` : ''}</div>`;
 const pop = L.popup({minWidth:250, maxWidth:280, maxHeight:410, autoPanPadding:[12,12], offset:[0,-10]});
@@ -96,6 +99,11 @@ function chips() {
   $('chips').innerHTML = `<button class="chip" id="bFav" style="--c:#ffd84d" aria-pressed="${st.fav}">⭐ Favoris<small>${Object.keys(fav).length}</small></button>` + Object.entries(CATS).map(([k,c]) =>
     `<button class="chip" data-k="${k}" style="--c:${c.c}" aria-pressed="${!st.fav && st.on.includes(k)}">${c.i} ${c.n}<small>${k === 'lieu' ? nCat[k] : (nd[k] || 0) + ' / ' + nCat[k]}</small></button>`).join('');
   $('chips').scrollLeft = left;
+  const S = open ? subs(open) : [], el = $('subs'), key = open;
+  if (el.hidden !== S.length < 2) el.hidden = S.length < 2;
+  if (S.length > 1) { const all = !S.some(([s]) => st.off.includes(s)), l = el.dataset.k === key ? el.scrollLeft : 0;
+    el.innerHTML = `<button class="sub" data-s="" aria-pressed="${all}">Tout</button>` + S.map(([s,c]) => `<button class="sub" data-s="${esc(s)}" aria-pressed="${!all && !st.off.includes(s)}">${esc(s)} <small>${c}</small></button>`).join('');
+    el.style.setProperty('--c', CATS[open].c); el.dataset.k = key; el.scrollLeft = l; }
   const pc = n / NT * 100;
   $('bar').style.width = pc + '%'; $('tot').textContent = `${n} sur ${NT} faits (${pc.toLocaleString('fr', {maximumFractionDigits:1})} %)`;
 }
@@ -172,14 +180,20 @@ document.addEventListener('click', e => {
   else if (d.del) { map.closePopup(); delete done[d.del]; delete fav[d.del]; save('gta6done', done); save('gta6fav', fav); setMine(mine.filter(m => m.id !== d.del)); draw(); toast('Point supprimé'); }
   else if (d.go) show(byId.get(d.go));
   else if (d.next) { const a = byId.get(d.next);
-    const n = P.filter(p => p.sub === a.sub && p !== a && !done[p.id]).sort((p,q) => Math.hypot(p.x-a.x,p.y-a.y) - Math.hypot(q.x-a.x,q.y-a.y))[0];
+    const n = P.filter(p => p.cat === a.cat && (a.cat === 'super' || p.sub === a.sub) && p !== a && !done[p.id]).sort((p,q) => Math.hypot(p.x-a.x,p.y-a.y) - Math.hypot(q.x-a.x,q.y-a.y))[0];
     if (n) show(n); else b.textContent = 'Tout est fait !'; }
-  else if (d.k) { const k = d.k, i = st.on.indexOf(k);
-    if (st.fav) { st.fav = false; if (i < 0) st.on.push(k); }
-    else if (i >= 0) st.on.splice(i,1); else { st.on.push(k); st.off = st.off.filter(s => !P.some(p => p.cat === k && p.sub === s)); }
+  else if (d.k) { const k = d.k, i = st.on.indexOf(k), free = () => { st.off = st.off.filter(s => !P.some(p => p.cat === k && p.sub === s)); };
+    // 1er appui : affiche la catégorie et ouvre ses sous-catégories. 2e appui : l'enlève.
+    if (st.fav || i < 0) { st.fav = false; if (i < 0) { st.on.push(k); free(); } open = k; }
+    else if (open !== k && subs(k).length > 1) open = k;
+    else { st.on.splice(i,1); free(); if (open === k) open = ''; }
     if (k === 'moi' && !mine.length) toast('Garde le doigt appuyé sur la carte pour ajouter un point');
     draw(); }
-  else if (b.id === 'bFav') { st.fav = !st.fav; if (st.fav && !Object.keys(fav).length) toast('Touche ☆ sur une fiche pour l’ajouter ici'); draw(); }
+  else if (b.classList.contains('sub')) { const all = subs(open).map(s => s[0]), sel = all.filter(s => !st.off.includes(s)); let n;
+    if (!d.s) n = all; else if (sel.length === all.length) n = [d.s]; else n = sel.includes(d.s) ? sel.filter(s => s !== d.s) : [...sel, d.s];
+    if (!n.length) n = all;
+    st.off = st.off.filter(s => !all.includes(s)).concat(all.filter(s => !n.includes(s))); draw(); }
+  else if (b.id === 'bFav') { st.fav = !st.fav; if (st.fav) open = ''; if (st.fav && !Object.keys(fav).length) toast('Touche ☆ sur une fiche pour l’ajouter ici'); draw(); }
   else if (b.id === 'bList') go('list');
   else if (b.id === 'bFil') go('fil');
   else if (b.id === 'bDef') go('def');
@@ -201,6 +215,7 @@ $('sheet').addEventListener('change', e => {
     if (t.checked && !st.on.includes(k)) { st.on.push(k); st.off.push(...all); }
     st.off = st.off.filter(o => o !== s); if (!t.checked) st.off.push(s);
     if (all.every(o => st.off.includes(o))) { st.on = st.on.filter(o => o !== k); st.off = st.off.filter(o => !all.includes(o)); } }
+  if (!st.on.includes(open)) open = '';
   draw(); $('sheet').scrollTop = y;
 });
 let to; $('q').addEventListener('input', () => { clearTimeout(to); to = setTimeout(draw, 200); });
