@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GTA 6 Guide">
+<meta name="theme-color" content="#111111">
+<title>GTA 6 — Guide</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: -apple-system, system-ui, sans-serif; overflow: hidden; }
+  #top { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: #1b1b1b; padding: calc(env(safe-area-inset-top) + 6px) 8px 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; box-sizing: border-box; }
+  #top button { background: #333; color: #eee; border: 1px solid #555; border-radius: 14px; padding: 5px 10px; font-size: 13px; }
+  #top button.on { background: #e8b500; color: #111; border-color: #e8b500; }
+  #stats { margin-left: auto; font-size: 13px; color: #bbb; }
+  #map { position: fixed; top: 92px; bottom: 0; left: 0; right: 0; background: #222; }
+  .pop button { margin-top: 8px; width: 100%; padding: 8px; border: 0; border-radius: 8px; font-size: 14px; }
+  .pop .todo { background: #3c3; color: #111; }
+  .pop .ok { background: #555; color: #eee; }
+  .pop h3 { margin: 0 0 4px; font-size: 16px; }
+  .pop p { margin: 0; font-size: 13px; color: #333; }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ===== CATÉGORIES =====
+const CATS = {
+  voiture: { label: 'Voitures', color: '#e33' },
+  tresor:  { label: 'Trésors',  color: '#e8b500' },
+  argent:  { label: 'Argent',   color: '#3c3' },
+  egg:     { label: 'Easter eggs', color: '#a6f' },
+  quete:   { label: 'Quêtes',   color: '#39f' }
+};
+
+// ===== POINTS =====
+// x et y vont de 0 à 1000 (0,0 = coin haut-gauche de la carte).
+// Remplace les EXEMPLES par les vrais emplacements.
+const POINTS = [
+  { id: 'ex1', cat: 'voiture', name: 'EXEMPLE — Supercar', x: 300, y: 600, note: 'À remplacer' },
+  { id: 'ex2', cat: 'tresor',  name: 'EXEMPLE — Trésor',   x: 550, y: 380, note: 'À remplacer' },
+  { id: 'ex3', cat: 'argent',  name: 'EXEMPLE — Argent',   x: 700, y: 720, note: 'À remplacer' },
+  { id: 'ex4', cat: 'egg',     name: 'EXEMPLE — Easter egg', x: 150, y: 200, note: 'À remplacer' },
+  { id: 'ex5', cat: 'quete',   name: 'EXEMPLE — Quête secondaire', x: 820, y: 300, note: 'À remplacer' }
+];
+
+// Image de la carte (optionnelle) : mets map.jpg à côté de index.html
+const MAP_IMAGE = 'map.jpg';
+
+// ===== PROGRESSION (sauvegardée sur l'iPhone) =====
+const done = JSON.parse(localStorage.getItem('gta6done') || '{}');
+function saveDone() { localStorage.setItem('gta6done', JSON.stringify(done)); }
+
+// ===== CARTE =====
+const map = L.map('map', { crs: L.CRS.Simple, minZoom: -2, maxZoom: 3, zoomControl: false, attributionControl: false });
+const bounds = [[0, 0], [1000, 1000]];
+map.fitBounds(bounds);
+
+const img = new Image();
+img.onload = () => L.imageOverlay(MAP_IMAGE, bounds).addTo(map).bringToBack();
+img.src = MAP_IMAGE;
+
+// Groupes par catégorie
+const groups = {};
+const active = new Set(Object.keys(CATS));
+for (const k in CATS) groups[k] = L.layerGroup().addTo(map);
+
+const markers = {};
+function style(p) {
+  const isDone = !!done[p.id];
+  return {
+    radius: 9,
+    color: '#000',
+    weight: 2,
+    fillColor: CATS[p.cat].color,
+    fillOpacity: isDone ? 0.25 : 0.95,
+    opacity: isDone ? 0.3 : 1
+  };
+}
+function popupHtml(p) {
+  const isDone = !!done[p.id];
+  return `<div class="pop"><h3>${p.name}</h3><p>${CATS[p.cat].label}${p.note ? ' — ' + p.note : ''}</p>
+    <button class="${isDone ? 'ok' : 'todo'}" onclick="toggleDone('${p.id}')">${isDone ? '↩ Marquer non fait' : '✔ Marquer fait'}</button></div>`;
+}
+
+POINTS.forEach(p => {
+  const m = L.circleMarker([p.y, p.x], style(p));
+  m.bindPopup(() => popupHtml(p));
+  markers[p.id] = m;
+  groups[p.cat].addLayer(m);
+});
+
+window.toggleDone = function (id) {
+  done[id] = !done[id];
+  if (!done[id]) delete done[id];
+  saveDone();
+  const p = POINTS.find(x => x.id === id);
+  markers[id].setStyle(style(p));
+  markers[id].closePopup();
+  updateStats();
+};
+
+// ===== BARRE DU HAUT =====
+const top = document.getElementById('top');
+for (const k in CATS) {
+  const b = document.createElement('button');
+  b.textContent = CATS[k].label;
+  b.className = 'on';
+  b.onclick = () => {
+    if (active.has(k)) { active.delete(k); map.removeLayer(groups[k]); b.classList.remove('on'); }
+    else { active.add(k); map.addLayer(groups[k]); b.classList.add('on'); }
+  };
+  top.appendChild(b);
+}
+const stats = document.createElement('span');
+stats.id = 'stats';
+top.appendChild(stats);
+
+function updateStats() {
+  const total = POINTS.length;
+  const n = POINTS.filter(p => done[p.id]).length;
+  stats.textContent = `${n} / ${total} faits`;
+}
+updateStats();
+</script>
+</body>
+</html>
