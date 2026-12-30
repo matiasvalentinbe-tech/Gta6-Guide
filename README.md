@@ -2,7 +2,11 @@
 
 Carte interactive en français pour GTA 6 : supercars, véhicules, trésors, argent, easter eggs, quêtes secondaires et événements. On coche ce qu'on a trouvé ; la progression reste sur l'appareil.
 
-Site : https://matiasvalentinbe-tech.github.io/Gta6-Guide/
+## [▶ Ouvrir le guide](https://matiasvalentinbe-tech.github.io/Gta6-Guide/)
+
+Ou scanne ce code avec ton téléphone :
+
+<img src="qr.png" alt="QR code du guide" width="220">
 
 ## Crédits
 
